@@ -115,6 +115,9 @@ cpu_init_crit:
 	mrc	p15, 0, r0, c1, c0, 0
 	bic	r0, r0, #0x00002300	@ clear bits 13, 9:8 (--V- --RS)
 	bic	r0, r0, #0x00000087	@ clear bits 7, 2:0 (B--- -CAM)
+	bic	r0, r0, #0x00800000	@ clear bit 23 (XP): U-Boot uses legacy
+					@ page tables, and XP=1 turns section
+					@ bit 4 into XN (all RAM execute-never)
 	orr	r0, r0, #0x00000002	@ set bit 1 (A) Align
 	orr	r0, r0, #0x00001000	@ set bit 12 (I) I-Cache
 
