@@ -10,13 +10,13 @@
 #include <linux/delay.h>
 
 struct s5l87xx_otgphy {
-	u32 pwr;		// 0x00
-	u32 con;		// 0x04
-	u32 rstcon;		// 0x08
+	u32 pwr;		// 0x00 OPHYPWR
+	u32 con;		// 0x04 OPHYCLK
+	u32 rstcon;		// 0x08 ORSTCON
 	u32 unk[4];		// 0x0c, 0x10, 0x14, 0x18
-	u32 unkcon;		// 0x1c
-	u32 pad[36];	// 0x20 - 0x44
-	u32 unk44;		// 0x44
+	u32 unkcon;		// 0x1c OPHYUNK1
+	u32 pad[9];		// 0x20 - 0x40
+	u32 unk44;		// 0x44 OPHYUNK2
 };
 
 void otg_phy_init(void *unused)
@@ -28,10 +28,50 @@ void otg_phy_init(void *unused)
 	s5l87xx_enable_clkgate("usb2-phy");
 	mdelay(10);
 
-	// Disable USB suspend.
-	writel(0, S5L87XX_OTG_BASE + 0xe00);
+#ifdef CONFIG_S5L8720
+	/* Clear PCGCCTL BEFORE powering the PHY on: if STOPPCLK/GATEHCLK stay
+	 * set, the PHY PLL cannot lock. Release partial power-down bits in
+	 * upstream order (STOPPCLK -> PWRCLMP -> RSTPDWNMODULE -> GATEHCLK) in
+	 * case a prior OS left the core suspended (PCGCCTL = 0xd, GSNPSID = 0). */
+	{
+		u32 pcgctl;
 
-	writel(0, &otgphy->pwr); /* PHY: Power up */
+		pcgctl = readl(S5L87XX_OTG_BASE + 0xe00);
+		pcgctl &= ~BIT(0);		/* PCGCTL_STOPPCLK */
+		writel(pcgctl, S5L87XX_OTG_BASE + 0xe00);
+		udelay(5);
+
+		pcgctl = readl(S5L87XX_OTG_BASE + 0xe00);
+		pcgctl &= ~BIT(2);		/* PCGCTL_PWRCLMP */
+		writel(pcgctl, S5L87XX_OTG_BASE + 0xe00);
+		udelay(5);
+
+		pcgctl = readl(S5L87XX_OTG_BASE + 0xe00);
+		pcgctl &= ~BIT(3);		/* PCGCTL_RSTPDWNMODULE */
+		writel(pcgctl, S5L87XX_OTG_BASE + 0xe00);
+
+		pcgctl = readl(S5L87XX_OTG_BASE + 0xe00);
+		pcgctl &= ~BIT(1);		/* PCGCTL_GATEHCLK */
+		writel(pcgctl, S5L87XX_OTG_BASE + 0xe00);
+		udelay(100);
+	}
+
+	/* Bring the PHY up: power on, configure tuning registers (OPHYUNK1 /
+	 * OPHYUNK2), select the 24 MHz reference, then pulse reset for 20 us
+	 * and wait 1 ms. */
+	writel(0, &otgphy->pwr);        /* OPHYPWR: power on */
+	writel(6, &otgphy->unkcon);     /* OPHYUNK1 */
+	writel(0xe3f, &otgphy->unk44);  /* OPHYUNK2 (DT phy-tuning-val) */
+	udelay(10);
+	writel((readl(&otgphy->con) & ~3) | 1, &otgphy->con); /* OPHYCLK: 24 MHz */
+	writel(1, &otgphy->rstcon);     /* ORSTCON: reset */
+	udelay(20);
+	writel(0, &otgphy->rstcon);     /* ORSTCON: release */
+	udelay(1000);
+#else
+	/* Original sequence (S5L8723/S5L8730). */
+	writel(0, S5L87XX_OTG_BASE + 0xe00);
+	writel(0, &otgphy->pwr);
 	mdelay(10);
 	writel(1, &otgphy->rstcon);
 	mdelay(10);
@@ -40,6 +80,7 @@ void otg_phy_init(void *unused)
 	writel(6, &otgphy->unkcon);
 	writel(1, &otgphy->con);
 	mdelay(400);
+#endif
 }
 
 void otg_phy_off(void *unused)
@@ -47,9 +88,19 @@ void otg_phy_off(void *unused)
 	struct s5l87xx_otgphy *otgphy = (struct s5l87xx_otgphy *)S5L87XX_PHY_BASE;
 
 	log_debug("s5l87xx_otgphy: turning off\n");
+#ifdef CONFIG_S5L8720
+	/* Clear OPHYUNK1 bit 1, power down PHY, and pulse reset */
+	writel(readl(&otgphy->unkcon) & ~BIT(1), &otgphy->unkcon);
+	writel(0x11, &otgphy->pwr);
+	writel(1, &otgphy->rstcon);
+	udelay(20);
+	writel(0, &otgphy->rstcon);
+	udelay(1000);
+#else
 	writel(0xFF, &otgphy->pwr);
 	mdelay(10);
 	writel(0xFF, &otgphy->rstcon);
 	mdelay(10);
 	writel(4, &otgphy->unkcon);
+#endif
 }
