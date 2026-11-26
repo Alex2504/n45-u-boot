@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [n72]
+  pull_request:
+    branches: [n72]
+
+jobs:
+  build-uboot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify removed legacy display table is absent
+        run: |
+          sym="pinot""_gamma"
+          if git log -S "$sym" --oneline | grep -q .; then
+            echo "Found forbidden legacy table reference in history"
+            exit 1
+          fi
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi bc bison flex libssl-dev python3-setuptools swig make
+      - name: Build apple_n72_defconfig
+        run: |
+          mkdir -p out
+          make O=out CROSS_COMPILE=arm-none-eabi- apple_n72_defconfig
+          make O=out CROSS_COMPILE=arm-none-eabi- -j$(nproc)
+          test -f out/u-boot.bin
+          test -x out/tools/mkimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: u-boot-n72
+          path: |
+            out/u-boot.bin
+            out/tools/mkimage
