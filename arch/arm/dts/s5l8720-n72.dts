@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-2.0+ OR MIT
+
+/dts-v1/;
+
+#include "s5l8720.dtsi"
+#include "s5l87xx-nxx.dtsi"
+
+/ {
+	compatible = "apple,n72", "samsung,s5l8720", "apple,arm-platform";
+	model = "Apple iPod touch (2nd generation)";
+
+	chosen {
+		/delete-property/ stdout-path;
+	};
+
+	display@38900000 {
+		compatible = "apple,n72-display";
+		/* CLCD and MIPI DSIM; the framebuffer is at 0x0fc00000. */
+		reg = <0x38900000 0x2000>, <0x3d800000 0x100>;
+	};
+};
+
+/* N72AP has no wired-out serial console; UART0's TX never drains after the
+ * OS leaves it held in reset, so the serial driver would spin on a full TX
+ * FIFO. Keep it disabled and use the vidconsole. */
+&uart0 {
+	status = "disabled";
+};
+
+&memory {
+	/* Limit U-Boot to the lower 48 MiB of the pre-initialized SDRAM mapping. */
+	reg = <0x08000000 0x03000000>;
+};
+
+&clkref {
+	clock-frequency = <24000000>;
+};
