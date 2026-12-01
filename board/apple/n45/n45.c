@@ -8,6 +8,10 @@
  */
 
 #include <asm/global_data.h>
+#include <dm.h>
+#include <fdt_simplefb.h>
+#include <video.h>
+#include <linux/libfdt.h>
 #include <asm/io.h>
 #include <asm/arch-s5l87xx/clk.h>
 #include <asm/arch-s5l87xx/s5l87xx.h>
@@ -104,6 +108,35 @@ int board_late_init(void)
 	n45_check_timer_e();
 	printf("n45: U-Boot relocated to %08lx; waiting for DFU (dfu-util -a payload)\n",
 	       gd->relocaddr);
+	return 0;
+}
+
+/*
+ * Tell Linux about the framebuffer U-Boot adopted from iBoot: fill in the
+ * kernel tree's simple-framebuffer node (address, size, format) and reserve
+ * its memory. The generic helper assumes stride = width * bytes per pixel;
+ * use the bytes per line the CLCD actually scans out instead.
+ */
+int ft_board_setup(void *blob, struct bd_info *bd)
+{
+	struct udevice *dev;
+	int ret, off;
+
+	ret = fdt_simplefb_enable_and_mem_rsv(blob);
+	if (ret) {
+		printf("n45: no simple-framebuffer for Linux (%d)\n", ret);
+		return 0;
+	}
+
+	if (uclass_first_device_err(UCLASS_VIDEO, &dev))
+		return 0;
+	off = fdt_node_offset_by_compatible(blob, -1, "simple-framebuffer");
+	if (off >= 0) {
+		struct video_priv *uc_priv = dev_get_uclass_priv(dev);
+
+		fdt_setprop_u32(blob, off, "stride", uc_priv->line_length);
+	}
+	printf("n45: framebuffer handed to Linux\n");
 	return 0;
 }
 
