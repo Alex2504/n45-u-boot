@@ -140,8 +140,14 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	return 0;
 }
 
+/*
+ * payload: 16 MiB below U-Boot's DWC2 buffer (0x0a000000) for a FIT image.
+ * dram: the first 16 MiB of SDRAM, where Linux runs, to read it back
+ * (dfu-util -a dram -U) after a hang and a reset: the kernel's log buffer
+ * survives there. U-Boot's early stack (0x0a800000) stays out of it.
+ */
 void set_dfu_alt_info(char *interface, char *devstr)
 {
-	/* 16 MiB below U-Boot's DWC2 buffer (0x0a000000) and U-Boot itself. */
-	env_set("dfu_alt_info", "payload ram 0x09000000 0x01000000");
+	env_set("dfu_alt_info",
+		"payload ram 0x09000000 0x01000000;dram ram 0x08000000 0x01000000");
 }
