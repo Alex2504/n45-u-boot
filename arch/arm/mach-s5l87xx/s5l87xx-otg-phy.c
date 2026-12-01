@@ -30,17 +30,27 @@ void otg_phy_init(void *unused)
 
 #if defined(CONFIG_S5L8900)
 	/*
-	 * openiBoot plat-s5l8900/usbphy.c: power on, select the 48 MHz
-	 * reference (OPHYCLK CLKSEL 0 on this SoC; 3 would be 24 MHz), then
-	 * pulse the PHY reset. No tuning registers.
+	 * openiBoot usb-synopsys usb_setup() (USB_PHY_1G) and
+	 * plat-s5l8900/usbphy.c usb_phy_init(), in that order:
+	 * USB power domain on, EDRAM clock gate on, core on (PCGCCTL), PHY on
+	 * with the 48 MHz reference (OPHYCLK CLKSEL 0 on this SoC), PHY reset
+	 * pulse. ORSTCON is written whole: its link reset bits (1, 2) must be
+	 * released too, or the DWC2 core never reports AHB idle.
 	 */
-	writel(0, S5L87XX_OTG_BASE + 0xe00);	/* PCGCCTL: ungate core clocks */
+	writel(S5L8900_POWER_USB, S5L8900_POWER_ONCTRL);
+	while ((readl(S5L8900_POWER_SETSTATE) & S5L8900_POWER_USB) !=
+	       (readl(S5L8900_POWER_STATE) & S5L8900_POWER_USB))
+		;
+	udelay(10000);
+	s5l87xx_enable_clkgate_bit(0, 27);	/* EDRAM, gate 0x1b */
+	writel(readl(S5L87XX_OTG_BASE + 0xe00) & ~0xf, S5L87XX_OTG_BASE + 0xe00);
+	udelay(10);
 	writel(0, &otgphy->pwr);		/* OPHYPWR: power on */
 	udelay(10);
 	writel(readl(&otgphy->con) & ~3, &otgphy->con);	/* OPHYCLK: 48 MHz */
-	writel(readl(&otgphy->rstcon) | 1, &otgphy->rstcon);
+	writel(1, &otgphy->rstcon);		/* PHY reset only */
 	udelay(20);
-	writel(readl(&otgphy->rstcon) & ~1, &otgphy->rstcon);
+	writel(0, &otgphy->rstcon);		/* release PHY and link */
 	udelay(1000);
 #elif defined(CONFIG_S5L8720)
 	/* Clear PCGCCTL BEFORE powering the PHY on: if STOPPCLK/GATEHCLK stay

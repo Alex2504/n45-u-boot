@@ -36,7 +36,6 @@ DECLARE_GLOBAL_DATA_PTR;
 #define N45_TIMERE_CNT		(N45_TIMERE + 0x14)
 
 u64 s5l8900_timer64_read(void);
-void otg_phy_off(void *unused);
 
 int board_early_init_f(void)
 {
@@ -48,8 +47,9 @@ int board_early_init_f(void)
 
 /*
  * iBoot was talking to the host over USB until it jumped to us: tell the
- * host the device went away and silence the controller. The gadget driver
- * resets and reconnects it when DFU starts.
+ * host the device went away and silence the controller's interrupts. The
+ * PHY and link stay out of reset: the gadget driver re-initialises them
+ * (otg_phy_init) and reconnects when DFU starts.
  */
 static void n45_usb_quiesce(void)
 {
@@ -60,7 +60,7 @@ static void n45_usb_quiesce(void)
 	writel(readl(N45_OTG_DCTL) | N45_OTG_DCTL_SFTDISCON, N45_OTG_DCTL);
 	writel(0, N45_OTG_GINTMSK);
 	writel(0xffffffff, N45_OTG_GINTSTS);
-	otg_phy_off(NULL);
+	udelay(10000);			/* let the host notice the disconnect */
 }
 
 int board_init(void)

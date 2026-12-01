@@ -80,6 +80,13 @@
 
 #define S5L87XX_BUS_BASE 0x3E000000
 
+/* S5L8900 power domains (openiBoot plat-s5l8900 power.h) */
+#define S5L8900_POWER_BASE	0x39A00000
+#define S5L8900_POWER_SETSTATE	(S5L8900_POWER_BASE + 0x08)
+#define S5L8900_POWER_ONCTRL	(S5L8900_POWER_BASE + 0x0C)
+#define S5L8900_POWER_STATE	(S5L8900_POWER_BASE + 0x14)
+#define S5L8900_POWER_USB	0x200
+
 /* Move 0xd3 value to CPSR register to enable SVC mode */
 #define svc32_mode_en() __asm__ __volatile__				\
 			("@ I&F disable, Mode: 0x13 - SVC\n\t"		\
