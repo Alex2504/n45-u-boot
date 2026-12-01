@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0+ OR MIT
+
+/dts-v1/;
+
+#include "s5l8900.dtsi"
+#include "s5l87xx-nxx.dtsi"
+
+/ {
+	compatible = "apple,n45", "samsung,s5l8900", "apple,arm-platform";
+	model = "Apple iPod touch (1st generation)";
+
+	chosen {
+		/delete-property/ stdout-path;
+	};
+
+	/*
+	 * CLCD. U-Boot takes over the window iBoot leaves scanning out (window
+	 * 2 in recovery mode); the panel itself stays as iBoot set it up.
+	 */
+	display@38900000 {
+		compatible = "apple,n45-display";
+		reg = <0x38900000 0x1000>;
+	};
+};
+
+/* No serial cable for now: use the screen (vidconsole). */
+&uart0 {
+	status = "disabled";
+};
+
+&memory {
+	/* U-Boot stays in 0x08000000-0x0affffff, clear of iBoot's framebuffer. */
+	reg = <0x08000000 0x03000000>;
+};
+
+&clkref {
+	clock-frequency = <24000000>;
+};

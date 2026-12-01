@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Apple iPod touch (1st generation), N45AP, S5L8900.
+ *
+ * U-Boot is started from iBoot's recovery mode (irecovery -f, then "go"), so
+ * the display is running and iBoot's USB device is still live. Addresses
+ * and values come from openiBoot (plat-s5l8900) unless noted.
+ */
+
+#include <asm/global_data.h>
+#include <asm/io.h>
+#include <asm/arch-s5l87xx/clk.h>
+#include <asm/arch-s5l87xx/s5l87xx.h>
+#include <env.h>
+#include <init.h>
+#include <vsprintf.h>
+#include <linux/delay.h>
+
+DECLARE_GLOBAL_DATA_PTR;
+
+/* Watchdog: openiBoot wdt_disable() writes WDT_CLR | WDT_DIS. */
+#define N45_WDT_DISABLE		(0xa00 | 0xa5)
+
+/* USB OTG (DWC2) registers used to drop iBoot's USB connection. */
+#define N45_OTG_GINTSTS		(S5L87XX_OTG_BASE + 0x014)
+#define N45_OTG_GINTMSK		(S5L87XX_OTG_BASE + 0x018)
+#define N45_OTG_DCTL		(S5L87XX_OTG_BASE + 0x804)
+#define N45_OTG_DCTL_SFTDISCON	BIT(1)
+
+/* Timer "E" (+0xa0), the clock event timer Linux's timer-s5l8720 uses. */
+#define N45_TIMERE		(S5L87XX_TIMER_BASE + 0xa0)
+#define N45_TIMERE_CON		(N45_TIMERE + 0x00)
+#define N45_TIMERE_CMD		(N45_TIMERE + 0x04)
+#define N45_TIMERE_DATA0	(N45_TIMERE + 0x08)
+#define N45_TIMERE_PRE		(N45_TIMERE + 0x10)
+#define N45_TIMERE_CNT		(N45_TIMERE + 0x14)
+
+u64 s5l8900_timer64_read(void);
+void otg_phy_off(void *unused);
+
+int board_early_init_f(void)
+{
+	writel(N45_WDT_DISABLE, S5L87XX_WDTCON);
+	writel(0xffffffff, S5L87XX_VICINTENCLEAR(0));
+	writel(0xffffffff, S5L87XX_VICINTENCLEAR(1));
+	return 0;
+}
+
+/*
+ * iBoot was talking to the host over USB until it jumped to us: tell the
+ * host the device went away and silence the controller. The gadget driver
+ * resets and reconnects it when DFU starts.
+ */
+static void n45_usb_quiesce(void)
+{
+	s5l87xx_enable_clkgate("usb-otg");
+	s5l87xx_enable_clkgate("usb2-phy");
+	udelay(1);
+
+	writel(readl(N45_OTG_DCTL) | N45_OTG_DCTL_SFTDISCON, N45_OTG_DCTL);
+	writel(0, N45_OTG_GINTMSK);
+	writel(0xffffffff, N45_OTG_GINTSTS);
+	otg_phy_off(NULL);
+}
+
+int board_init(void)
+{
+	n45_usb_quiesce();
+	writel(0xffffffff, S5L87XX_VICINTENCLEAR(0));
+	writel(0xffffffff, S5L87XX_VICINTENCLEAR(1));
+	return 0;
+}
+
+/*
+ * Measure timer E against the 12 MHz 64-bit counter, programmed the way
+ * Linux's timer-s5l8720 does (CON 0x440, prescaler 23), which assumes it
+ * then ticks at 1 MHz. Printed on screen so we can check it before Linux.
+ */
+static void n45_check_timer_e(void)
+{
+	u64 t0, t1;
+	u32 c0, c1;
+
+	writel(0, N45_TIMERE_CMD);
+	writel(0x440, N45_TIMERE_CON);
+	writel(23, N45_TIMERE_PRE);
+	writel(0xffffffff, N45_TIMERE_DATA0);
+	writel(3, N45_TIMERE_CMD);		/* start | clear */
+
+	t0 = s5l8900_timer64_read();
+	c0 = readl(N45_TIMERE_CNT);
+	while (s5l8900_timer64_read() - t0 < 1200000)	/* 100 ms */
+		;
+	t1 = s5l8900_timer64_read();
+	c1 = readl(N45_TIMERE_CNT);
+	writel(0, N45_TIMERE_CMD);
+
+	printf("n45: timer E: %d counts in %llu us (Linux expects 1 MHz, so ~100000)\n",
+	       (int)(c1 - c0), (t1 - t0) / 12);
+}
+
+int board_late_init(void)
+{
+	n45_check_timer_e();
+	printf("n45: U-Boot relocated to %08lx; waiting for DFU (dfu-util -a payload)\n",
+	       gd->relocaddr);
+	return 0;
+}
+
+void set_dfu_alt_info(char *interface, char *devstr)
+{
+	/* 16 MiB below U-Boot's DWC2 buffer (0x0a000000) and U-Boot itself. */
+	env_set("dfu_alt_info", "payload ram 0x09000000 0x01000000");
+}

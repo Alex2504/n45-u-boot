@@ -1,0 +1,15 @@
+if TARGET_N45
+
+config SYS_BOARD
+	default "n45"
+
+config SYS_VENDOR
+	default "apple"
+
+config SYS_SOC
+	default "s5l8900"
+
+config SYS_CONFIG_NAME
+	default "apple_n45"
+
+endif

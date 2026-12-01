@@ -52,13 +52,22 @@
 								0x48)))))
 #endif
 
+#if IS_ENABLED(CONFIG_S5L8900)
+#define S5L87XX_TIMER_BASE 0x3E200000
+#define S5L87XX_WDT_BASE 0x3E300000
+#else
 #define S5L87XX_TIMER_BASE 0x3C700000
-
 #define S5L87XX_WDT_BASE 0x3C800000
+#endif
 #define S5L87XX_WDTCON   S5L87XX_WDT_BASE			/* Control Register */
 #define S5L87XX_WDTCNT   (S5L87XX_WDT_BASE + 0x04)	/* 11-bits internal counter */
 
+#if IS_ENABLED(CONFIG_S5L8900)
+/* Different block and register layout on S5L8900: PCON() does not apply. */
+#define S5L87XX_GPIO_BASE    0x3E400000
+#else
 #define S5L87XX_GPIO_BASE    0x3CF00000
+#endif
 #define S5L87XX_PCON(n) (S5L87XX_GPIO_BASE + 0x00 + (n) * 0x20)
 #define S5L87XX_PUNB(n) (S5L87XX_GPIO_BASE + 0x0c + (n) * 0x20)
 #define S5L87XX_PUNC(n) (S5L87XX_GPIO_BASE + 0x10 + (n) * 0x20)

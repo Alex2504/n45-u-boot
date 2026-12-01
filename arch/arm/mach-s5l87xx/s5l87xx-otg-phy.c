@@ -28,7 +28,21 @@ void otg_phy_init(void *unused)
 	s5l87xx_enable_clkgate("usb2-phy");
 	mdelay(10);
 
-#ifdef CONFIG_S5L8720
+#if defined(CONFIG_S5L8900)
+	/*
+	 * openiBoot plat-s5l8900/usbphy.c: power on, select the 48 MHz
+	 * reference (OPHYCLK CLKSEL 0 on this SoC; 3 would be 24 MHz), then
+	 * pulse the PHY reset. No tuning registers.
+	 */
+	writel(0, S5L87XX_OTG_BASE + 0xe00);	/* PCGCCTL: ungate core clocks */
+	writel(0, &otgphy->pwr);		/* OPHYPWR: power on */
+	udelay(10);
+	writel(readl(&otgphy->con) & ~3, &otgphy->con);	/* OPHYCLK: 48 MHz */
+	writel(readl(&otgphy->rstcon) | 1, &otgphy->rstcon);
+	udelay(20);
+	writel(readl(&otgphy->rstcon) & ~1, &otgphy->rstcon);
+	udelay(1000);
+#elif defined(CONFIG_S5L8720)
 	/* Clear PCGCCTL BEFORE powering the PHY on: if STOPPCLK/GATEHCLK stay
 	 * set, the PHY PLL cannot lock. Release partial power-down bits in
 	 * upstream order (STOPPCLK -> PWRCLMP -> RSTPDWNMODULE -> GATEHCLK) in
@@ -88,7 +102,12 @@ void otg_phy_off(void *unused)
 	struct s5l87xx_otgphy *otgphy = (struct s5l87xx_otgphy *)S5L87XX_PHY_BASE;
 
 	log_debug("s5l87xx_otgphy: turning off\n");
-#ifdef CONFIG_S5L8720
+#if defined(CONFIG_S5L8900)
+	/* openiBoot usb_phy_shutdown(): power down, reset PHY and link. */
+	writel(0x1f, &otgphy->pwr);
+	writel(0x7, &otgphy->rstcon);
+	udelay(1000);
+#elif defined(CONFIG_S5L8720)
 	/* Clear OPHYUNK1 bit 1, power down PHY, and pulse reset */
 	writel(readl(&otgphy->unkcon) & ~BIT(1), &otgphy->unkcon);
 	writel(0x11, &otgphy->pwr);

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-2.0+ OR MIT
+/*
+ * Samsung S5L8900 SoC
+ *
+ * VIC, USB OTG (IRQ 19), USB PHY and UART0 sit at the same addresses as on
+ * the S5L8702/S5L8720.
+ */
+
+#include "s5l8702-common.dtsi"
+
+/ {
+	compatible = "samsung,s5l8900", "apple,arm-platform";
+
+	chosen {
+		stdout-path = &uart0;
+	};
+};
+
+&cpu0 {
+	compatible = "arm,arm1176jzf-s";
+};
+
+&clkgates {
+	/*
+	 * Clock-gate name -> {gate, bit}, encoded gate * 32 + bit, which on
+	 * S5L8900 is exactly openiBoot's clock gate ID (plat-s5l8900): below
+	 * 0x20 is register 0x48, from 0x20 register 0x4c. All timers share one
+	 * gate (0x25).
+	 */
+	clock-gate-names = "timer", "uart0", "usb-otg", "usb2-phy";
+	samsung,clock-gates = <37 0xffffffff>, <41 0xffffffff>,
+			      <2 0xffffffff>, <35 0xffffffff>;
+};
+
+&uart0 {
+	status = "okay";
+};

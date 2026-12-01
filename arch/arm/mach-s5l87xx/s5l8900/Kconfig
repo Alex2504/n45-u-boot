@@ -1,0 +1,17 @@
+if S5L8900
+
+choice
+	prompt "S5L8900 board"
+	default TARGET_N45
+
+config TARGET_N45
+	bool "Apple N45AP - iPod touch (1st generation)"
+	help
+	  RAM-loaded U-Boot for the Apple iPod touch (1st generation),
+	  started from iBoot's recovery mode.
+
+endchoice
+
+source "board/apple/n45/Kconfig"
+
+endif
