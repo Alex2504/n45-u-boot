@@ -39,6 +39,13 @@ DECLARE_GLOBAL_DATA_PTR;
 #define N45_TIMERE_PRE		(N45_TIMERE + 0x10)
 #define N45_TIMERE_CNT		(N45_TIMERE + 0x14)
 
+/* Interrupt controllers: PL192 VICs and the S5L8900 "EdgeIC" next to them. */
+#define N45_VIC_INTSELECT(v)	(S5L87XX_VICBASE(v) + 0x0c)
+#define N45_VIC_SWPRIOMASK(v)	(S5L87XX_VICBASE(v) + 0x24)
+#define N45_EDGEIC		0x38e02000
+#define N45_EDGEIC_CONFIG0	(N45_EDGEIC + 0x0)
+#define N45_EDGEIC_CONFIG1	(N45_EDGEIC + 0x4)
+
 u64 s5l8900_timer64_read(void);
 
 int board_early_init_f(void)
@@ -103,8 +110,29 @@ static void n45_check_timer_e(void)
 	       (int)(c1 - c0), (t1 - t0) / 12);
 }
 
+/*
+ * Put the interrupt controllers in the state Linux assumes, as openiBoot's
+ * interrupt_setup() does: Linux's VIC driver never writes the PL192 software
+ * priority mask, and does not know the EdgeIC. Print what iBoot left first.
+ */
+static void n45_irq_reset(void)
+{
+	printf("n45: iBoot left VIC swprio %04x/%04x intsel %08x/%08x edgeic %08x/%08x\n",
+	       readl(N45_VIC_SWPRIOMASK(0)), readl(N45_VIC_SWPRIOMASK(1)),
+	       readl(N45_VIC_INTSELECT(0)), readl(N45_VIC_INTSELECT(1)),
+	       readl(N45_EDGEIC_CONFIG0), readl(N45_EDGEIC_CONFIG1));
+
+	writel(0, N45_EDGEIC_CONFIG0);
+	writel(0, N45_EDGEIC_CONFIG1);
+	writel(0, N45_VIC_INTSELECT(0));
+	writel(0, N45_VIC_INTSELECT(1));
+	writel(0xffff, N45_VIC_SWPRIOMASK(0));
+	writel(0xffff, N45_VIC_SWPRIOMASK(1));
+}
+
 int board_late_init(void)
 {
+	n45_irq_reset();
 	n45_check_timer_e();
 	printf("n45: U-Boot relocated to %08lx; waiting for DFU (dfu-util -a payload)\n",
 	       gd->relocaddr);
