@@ -176,6 +176,21 @@ int ft_board_setup(void *blob, struct bd_info *bd)
  */
 void set_dfu_alt_info(char *interface, char *devstr)
 {
-	env_set("dfu_alt_info",
-		"payload ram 0x09000000 0x01000000;dram ram 0x08000000 0x01000000");
+	static const char alts[] =
+		"payload ram 0x09000000 0x01000000;dram ram 0x08000000 0x01000000";
+#ifdef CONFIG_CONSOLE_RECORD
+	char buf[160];
+
+	/*
+	 * log: everything U-Boot printed, recorded since start-up, readable
+	 * with dfu-util -a log -U (the screen only shows the last 60 lines).
+	 */
+	gd->flags |= GD_FLG_RECORD;
+	snprintf(buf, sizeof(buf), "%s;log ram 0x%lx 0x%lx", alts,
+		 (ulong)gd->console_out.start,
+		 (ulong)(gd->console_out.end - gd->console_out.start));
+	env_set("dfu_alt_info", buf);
+#else
+	env_set("dfu_alt_info", alts);
+#endif
 }
